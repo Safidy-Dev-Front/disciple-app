@@ -79,3 +79,15 @@ export function isValidDayKey(v: unknown): v is string {
 export function isValidTime(v: unknown): v is string {
   return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 }
+
+const MONTHS_SHORT = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
+
+/** « Jan – Mar 2027 », ou « Nov 2026 – Fév 2027 » si la période chevauche deux années. */
+export function formatPeriod(start: string, end: string): string {
+  const [sy, sm] = start.split('-').map(Number);
+  const [ey, em] = end.split('-').map(Number);
+  const s = MONTHS_SHORT[sm - 1];
+  const e = MONTHS_SHORT[em - 1];
+  if (sy !== ey) return `${s} ${sy} – ${e} ${ey}`;
+  return sm === em ? `${s} ${sy}` : `${s} – ${e} ${sy}`;
+}

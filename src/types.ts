@@ -10,31 +10,39 @@ export interface Category {
   hint: string;
 }
 
-export type ProjectId = 'liquid-memories' | 'type-in-motion' | 'digital-organism' | 'beyond-space' | 'person-in-mirror';
+/** Identifiant libre : les projets sont créés / supprimés par l'utilisateur. */
+export type ProjectId = string;
 
 export type ProjectStatus = 'upcoming' | 'in_progress' | 'done';
 
-export interface ProjectMeta {
-  id: ProjectId;
-  index: number;
-  name: string;
-  stack: string[];
-}
-
-/** Partie modifiable d'un projet (la partie statique vit dans data/program.ts). */
+/** Partie « avancement » d'un projet. */
 export interface ProjectState {
   status: ProjectStatus;
   /** Avancement 0–100. */
   progress: number;
 }
 
+export interface Project extends ProjectState {
+  id: ProjectId;
+  name: string;
+  stack: string[];
+}
+
 export interface Quarter {
-  id: 'Q1' | 'Q2' | 'Q3' | 'Q4';
+  id: string;
+  /** Code court affiché (Q1, S1, Phase 1…). */
+  label: string;
   title: string;
-  months: string;
   /** Bornes incluses, format YYYY-MM-DD. */
   start: string;
   end: string;
+}
+
+/** Programme éditable : titre, périodes (triées par date) et projets (ordre d'affichage). */
+export interface Program {
+  title: string;
+  quarters: Quarter[];
+  projects: Project[];
 }
 
 /** `live` = chronométré en direct, `manual` = ajouté à la main (rattrapage, hors-ligne…). */
@@ -105,9 +113,9 @@ export interface NotifiedState {
 }
 
 export interface AppData {
-  version: 1;
+  version: 2;
   sessions: Session[];
-  projects: Record<ProjectId, ProjectState>;
+  program: Program;
   timer: TimerState;
   settings: Settings;
   notified: NotifiedState;

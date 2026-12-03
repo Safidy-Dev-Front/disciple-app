@@ -1,4 +1,4 @@
-import { DEFAULT_PROJECT_STATE, MANUAL_SESSION_LABEL } from '../data/program';
+import { MANUAL_SESSION_LABEL } from '../data/program';
 import { createEmptyData } from '../storage/schema';
 import type { AppData, CategoryId, ProjectId, Session } from '../types';
 
@@ -94,10 +94,9 @@ export function buildSeedData(now: number = Date.now()): AppData {
   });
 
   data.sessions = sessions;
-  data.projects = {
-    ...structuredClone(DEFAULT_PROJECT_STATE),
-    'liquid-memories': { status: 'in_progress', progress: 45 },
-    'type-in-motion': { status: 'in_progress', progress: 15 },
-  };
+  const progress: Record<string, number> = { 'liquid-memories': 45, 'type-in-motion': 15 };
+  data.program.projects = data.program.projects.map((p) =>
+    p.id in progress ? { ...p, status: 'in_progress', progress: progress[p.id] } : p,
+  );
   return data;
 }

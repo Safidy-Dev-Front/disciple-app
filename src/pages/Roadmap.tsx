@@ -9,21 +9,35 @@ import {
   IonToast,
   IonToolbar,
 } from '@ionic/react';
-import { cloudDownloadOutline, flaskOutline, trashOutline } from 'ionicons/icons';
-import { useMemo, useState } from 'react';
+import {
+  addOutline,
+  cloudDownloadOutline,
+  cloudUploadOutline,
+  createOutline,
+  flaskOutline,
+  refreshOutline,
+  trashOutline,
+} from 'ionicons/icons';
+import { useMemo, useRef, useState } from 'react';
 
 import { ProjectStatusBadge } from '../components/Badges';
 import Bar from '../components/Bar';
 import ProjectEditor from '../components/ProjectEditor';
-import { PROJECTS, QUARTERS } from '../data/program';
+import QuarterEditor, { type QuarterTarget } from '../components/QuarterEditor';
+import { createDefaultProgram } from '../data/program';
 import { useNow } from '../hooks/useNow';
-import { downloadJson } from '../lib/exportJson';
+import { exportBackup, mergeImportedData, parseBackup, type ParsedBackup } from '../lib/backup';
+import { newId } from '../lib/id';
 import { buildSeedData } from '../lib/seed';
-import { quarterTotalSec, totalsByProject } from '../lib/stats';
-import { formatDuration, formatHoursDecimal, parseDayKey, todayKey } from '../lib/time';
+import { currentQuarter, quarterTotalSec, totalsByProject } from '../lib/stats';
+import { formatDuration, formatHoursDecimal, formatPeriod, parseDayKey, todayKey } from '../lib/time';
 import { useStore } from '../state/AppStore';
-import { createEmptyData } from '../storage/schema';
+import { createEmptyData, parseAppData } from '../storage/schema';
 import type { ProjectId, Quarter } from '../types';
+
+type Confirm = 'seed' | 'reset' | 'program' | null;
+type Toast = { message: string; color: 'success' | 'danger' } | null;
+type ImportOk = Extract<ParsedBackup, { ok: true }>;
 
 const DAY_MS = 86_400_000;
 
@@ -35,27 +49,91 @@ function quarterProgress(q: Quarter, today: string): number {
   return (parseDayKey(today).getTime() + DAY_MS / 2 - start) / (end - start);
 }
 
+const CONFIRM_TEXT: Record<Exclude<Confirm, null>, { header: string; message: string; action: string }> = {
+  seed: {
+    header: 'Charger les données de test ?',
+    message:
+      'Tes données actuelles seront remplacées par 4 semaines de sessions fictives. Exporte une sauvegarde avant si besoin.',
+    action: 'Charger',
+  },
+  program: {
+    header: 'Restaurer le programme par défaut ?',
+    message:
+      'Périodes et projets reviennent à la version d’origine (avancement remis à zéro). Les sessions sont conservées, mais celles liées à un projet que tu as ajouté seront détachées.',
+    action: 'Restaurer',
+  },
+  reset: {
+    header: 'Réinitialiser toutes les données ?',
+    message: 'Sessions, programme et chrono seront effacés définitivement. Exporte une sauvegarde avant si besoin.',
+    action: 'Tout effacer',
+  },
+};
+
 const Roadmap: React.FC = () => {
   const { data, dispatch } = useStore();
   const now = useNow(true, 60_000);
   const today = todayKey(now);
+  const { title, quarters, projects } = data.program;
   const [editing, setEditing] = useState<ProjectId | null>(null);
-  const [confirm, setConfirm] = useState<'seed' | 'reset' | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [editingQuarter, setEditingQuarter] = useState<QuarterTarget>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [pendingImport, setPendingImport] = useState<ImportOk | null>(null);
+  const [toast, setToast] = useState<Toast>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const ok = (message: string) => setToast({ message, color: 'success' });
+  const fail = (message: string) => setToast({ message, color: 'danger' });
 
   const byProject = useMemo(() => totalsByProject(data.sessions), [data.sessions]);
-  const programStart = QUARTERS[0].start;
-  const programEnd = QUARTERS[QUARTERS.length - 1].end;
-  const daysToStart = Math.round((parseDayKey(programStart).getTime() - parseDayKey(today).getTime()) / DAY_MS);
+  const programStart = quarters[0]?.start ?? null;
+  const programEnd = quarters.reduce<string | null>((acc, q) => (acc === null || q.end > acc ? q.end : acc), null);
   const totalSec = data.sessions.reduce((a, s) => a + s.durationSec, 0);
-  const avgProgress = Math.round(PROJECTS.reduce((a, p) => a + data.projects[p.id].progress, 0) / PROJECTS.length);
+  const avgProgress = projects.length ? Math.round(projects.reduce((a, p) => a + p.progress, 0) / projects.length) : 0;
+  const doneCount = projects.filter((p) => p.status === 'done').length;
 
-  const programLine =
-    today < programStart
-      ? `Démarrage dans ${daysToStart} jour${daysToStart > 1 ? 's' : ''} — prépare le terrain.`
-      : today > programEnd
-        ? 'Programme 2027 terminé.'
-        : `En cours : ${QUARTERS.find((q) => today >= q.start && today <= q.end)?.id ?? ''}`;
+  let programLine = 'Ajoute une période pour planifier ton programme.';
+  if (programStart && programEnd) {
+    const daysToStart = Math.round((parseDayKey(programStart).getTime() - parseDayKey(today).getTime()) / DAY_MS);
+    programLine =
+      today < programStart
+        ? `Démarrage dans ${daysToStart} jour${daysToStart > 1 ? 's' : ''} — prépare le terrain.`
+        : today > programEnd
+          ? 'Programme terminé.'
+          : `En cours : ${currentQuarter(quarters, today)?.label || 'entre deux périodes'}`;
+  }
+
+  const addProject = () => {
+    const id = newId();
+    dispatch({
+      type: 'project/add',
+      project: { id, name: 'Nouveau projet', stack: [], status: 'upcoming', progress: 0 },
+    });
+    setEditing(id);
+  };
+
+  const onExport = async () => {
+    try {
+      const result = await exportBackup(data);
+      if (result !== 'cancelled') ok('Sauvegarde exportée.');
+    } catch (err) {
+      console.error('[backup] export', err);
+      fail("Impossible d'exporter la sauvegarde.");
+    }
+  };
+
+  const onFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // permet de re-sélectionner le même fichier
+    if (!file) return;
+    try {
+      const parsed = parseBackup(await file.text());
+      if (parsed.ok) setPendingImport(parsed);
+      else fail(parsed.error);
+    } catch {
+      fail('Lecture du fichier impossible.');
+    }
+  };
 
   return (
     <IonPage>
@@ -68,7 +146,12 @@ const Roadmap: React.FC = () => {
         <div className="page">
           <header className="page-head">
             <p className="eyebrow">Programme Creative Developer</p>
-            <h1>Roadmap 2027</h1>
+            <div className="title-row">
+              <h1>{title}</h1>
+              <IonButton fill="clear" size="small" aria-label="Renommer le programme" onClick={() => setRenaming(true)}>
+                <IonIcon slot="icon-only" icon={createOutline} />
+              </IonButton>
+            </div>
             <p className="muted">{programLine}</p>
             <div className="kpis">
               <div>
@@ -81,47 +164,67 @@ const Roadmap: React.FC = () => {
               </div>
               <div>
                 <span className="mono big">
-                  {PROJECTS.filter((p) => data.projects[p.id].status === 'done').length}/5
+                  {doneCount}/{projects.length}
                 </span>
                 <span className="muted small">projets terminés</span>
               </div>
             </div>
           </header>
 
-          <h2 className="section-title">Trimestres</h2>
+          <div className="section-head">
+            <h2 className="section-title flush">Périodes</h2>
+            <IonButton size="small" fill="clear" onClick={() => setEditingQuarter('new')}>
+              <IonIcon slot="start" icon={addOutline} />
+              Ajouter
+            </IonButton>
+          </div>
+          {quarters.length === 0 && <p className="empty">Aucune période définie.</p>}
           <div className="grid">
-            {QUARTERS.map((q) => {
+            {quarters.map((q) => {
               const progress = quarterProgress(q, today);
               const state = progress >= 1 ? 'done' : progress > 0 ? 'in_progress' : 'upcoming';
               return (
-                <article key={q.id} className={`card quarter${state === 'in_progress' ? ' is-current' : ''}`}>
+                <button
+                  key={q.id}
+                  type="button"
+                  className={`card quarter${state === 'in_progress' ? ' is-current' : ''}`}
+                  onClick={() => setEditingQuarter(q)}
+                >
                   <div className="card-head">
-                    <span className="quarter-id mono">{q.id}</span>
+                    <span className="quarter-id mono">{q.label}</span>
                     <ProjectStatusBadge status={state} />
                   </div>
                   <h3>{q.title}</h3>
-                  <p className="muted small">{q.months} 2027</p>
-                  <Bar value={progress} tone="muted" height={4} label={`Avancement calendaire ${q.id}`} />
+                  <p className="muted small">{formatPeriod(q.start, q.end)}</p>
+                  <Bar value={progress} tone="muted" height={4} label={`Avancement calendaire ${q.label}`} />
                   <p className="small quarter-time">
                     <span className="mono">{formatDuration(quarterTotalSec(data.sessions, q))}</span> enregistrées
                   </p>
-                </article>
+                </button>
               );
             })}
           </div>
 
-          <h2 className="section-title">5 projets portfolio</h2>
+          <div className="section-head">
+            <h2 className="section-title flush">
+              {projects.length} projet{projects.length > 1 ? 's' : ''} portfolio
+            </h2>
+            <IonButton size="small" fill="clear" onClick={addProject}>
+              <IonIcon slot="start" icon={addOutline} />
+              Ajouter
+            </IonButton>
+          </div>
+          {projects.length === 0 && <p className="empty">Aucun projet. Ajoute ton premier projet portfolio.</p>}
           <div className="projects">
-            {PROJECTS.map((p) => {
-              const st = data.projects[p.id];
+            {projects.map((p, i) => {
               const t = byProject.get(p.id);
               return (
                 <button key={p.id} type="button" className="card project" onClick={() => setEditing(p.id)}>
                   <div className="card-head">
                     <span className="project-name">
-                      <span className="mono muted">0{p.index}</span> {p.name}
+                      <span className="mono muted">{String(i + 1).padStart(2, '0')}</span> {p.name}
                     </span>
-                    <ProjectStatusBadge status={st.status} />
+                    <ProjectStatusBadge status={p.status} />
                   </div>
                   <div className="chips">
                     {p.stack.map((s) => (
@@ -131,13 +234,13 @@ const Roadmap: React.FC = () => {
                     ))}
                   </div>
                   <Bar
-                    value={st.progress / 100}
-                    tone={st.status === 'done' ? 'success' : 'primary'}
+                    value={p.progress / 100}
+                    tone={p.status === 'done' ? 'success' : 'primary'}
                     height={6}
                     label={`Avancement ${p.name}`}
                   />
                   <div className="project-foot small">
-                    <span className="mono">{st.progress} %</span>
+                    <span className="mono">{p.progress} %</span>
                     <span className="muted">
                       <span className="mono">{formatDuration(t?.sec ?? 0)}</span> · {t?.count ?? 0} session
                       {(t?.count ?? 0) > 1 ? 's' : ''}
@@ -147,21 +250,38 @@ const Roadmap: React.FC = () => {
               );
             })}
           </div>
-          <p className="hint">Touche un projet pour changer son statut et son avancement.</p>
+          <p className="hint">
+            Touche une période ou un projet pour le modifier (nom, dates, stack, statut, ordre) ou le supprimer.
+          </p>
 
-          <h2 className="section-title">Données</h2>
+          <h2 className="section-title">Données & sauvegarde</h2>
           <section className="card utilities">
             <p className="muted small">
-              {data.sessions.length} sessions stockées localement sur cet appareil (hors-ligne). Pense à exporter
-              régulièrement.
+              {data.sessions.length} sessions stockées localement sur cet appareil (hors-ligne). Exporte une sauvegarde
+              puis importe-la sur ton autre appareil pour retrouver sessions, programme et réglages.
             </p>
-            <IonButton expand="block" onClick={() => downloadJson(data)}>
+            <IonButton expand="block" onClick={() => void onExport()}>
               <IonIcon slot="start" icon={cloudDownloadOutline} />
-              Export JSON
+              Exporter une sauvegarde
             </IonButton>
+            <IonButton expand="block" fill="outline" onClick={() => fileInput.current?.click()}>
+              <IonIcon slot="start" icon={cloudUploadOutline} />
+              Importer une sauvegarde
+            </IonButton>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => void onFilePicked(e)}
+            />
             <IonButton expand="block" fill="outline" onClick={() => setConfirm('seed')}>
               <IonIcon slot="start" icon={flaskOutline} />
               Charger données de test
+            </IonButton>
+            <IonButton expand="block" fill="clear" onClick={() => setConfirm('program')}>
+              <IonIcon slot="start" icon={refreshOutline} />
+              Restaurer le programme par défaut
             </IonButton>
             <IonButton expand="block" fill="clear" color="danger" onClick={() => setConfirm('reset')}>
               <IonIcon slot="start" icon={trashOutline} />
@@ -173,29 +293,75 @@ const Roadmap: React.FC = () => {
         <ProjectEditor
           projectId={editing}
           totalSec={editing ? (byProject.get(editing)?.sec ?? 0) : 0}
+          sessionCount={editing ? (byProject.get(editing)?.count ?? 0) : 0}
           onDismiss={() => setEditing(null)}
+        />
+        <QuarterEditor target={editingQuarter} onDismiss={() => setEditingQuarter(null)} />
+
+        <IonAlert
+          isOpen={renaming}
+          header="Nom du programme"
+          inputs={[{ name: 'title', type: 'text', value: title, placeholder: 'Roadmap 2027' }]}
+          buttons={[
+            { text: 'Annuler', role: 'cancel' },
+            {
+              text: 'Enregistrer',
+              handler: (values: { title?: string }) => {
+                const next = values.title?.trim();
+                if (next) dispatch({ type: 'program/rename', title: next });
+              },
+            },
+          ]}
+          onDidDismiss={() => setRenaming(false)}
         />
 
         <IonAlert
-          isOpen={confirm !== null}
-          header={confirm === 'seed' ? 'Charger les données de test ?' : 'Réinitialiser toutes les données ?'}
+          isOpen={pendingImport !== null}
+          header="Importer cette sauvegarde ?"
           message={
-            confirm === 'seed'
-              ? 'Tes données actuelles seront remplacées par 4 semaines de sessions fictives. Exporte-les avant si besoin.'
-              : 'Sessions, projets et chrono seront effacés définitivement. Exporte-les avant si besoin.'
+            pendingImport
+              ? `${pendingImport.summary.sessions} sessions, ${pendingImport.summary.projects} projets, ${pendingImport.summary.quarters} périodes` +
+                (pendingImport.summary.exportedAt
+                  ? ` — exportée le ${new Date(pendingImport.summary.exportedAt).toLocaleString('fr-FR')}`
+                  : '') +
+                `. Les ${data.sessions.length} sessions actuelles de cet appareil seront remplacées.`
+              : ''
           }
           buttons={[
             { text: 'Annuler', role: 'cancel' },
             {
-              text: confirm === 'seed' ? 'Charger' : 'Tout effacer',
-              role: confirm === 'reset' ? 'destructive' : undefined,
+              text: 'Importer',
+              role: 'destructive',
+              handler: () => {
+                if (!pendingImport) return;
+                dispatch({ type: 'data/replace', data: mergeImportedData(data, pendingImport.data) });
+                ok('Sauvegarde importée.');
+              },
+            },
+          ]}
+          onDidDismiss={() => setPendingImport(null)}
+        />
+
+        <IonAlert
+          isOpen={confirm !== null}
+          header={confirm ? CONFIRM_TEXT[confirm].header : ''}
+          message={confirm ? CONFIRM_TEXT[confirm].message : ''}
+          buttons={[
+            { text: 'Annuler', role: 'cancel' },
+            {
+              text: confirm ? CONFIRM_TEXT[confirm].action : '',
+              role: confirm === 'seed' ? undefined : 'destructive',
               handler: () => {
                 if (confirm === 'seed') {
                   dispatch({ type: 'data/replace', data: buildSeedData() });
-                  setToast('Données de test chargées.');
+                  ok('Données de test chargées.');
+                } else if (confirm === 'program') {
+                  // parseAppData détache les sessions des projets qui n'existent plus.
+                  dispatch({ type: 'data/replace', data: parseAppData({ ...data, program: createDefaultProgram() }) });
+                  ok('Programme par défaut restauré.');
                 } else {
                   dispatch({ type: 'data/replace', data: createEmptyData() });
-                  setToast('Données réinitialisées.');
+                  ok('Données réinitialisées.');
                 }
               },
             },
@@ -204,8 +370,8 @@ const Roadmap: React.FC = () => {
         />
         <IonToast
           isOpen={toast !== null}
-          message={toast ?? ''}
-          color="success"
+          message={toast?.message ?? ''}
+          color={toast?.color ?? 'success'}
           duration={2500}
           onDidDismiss={() => setToast(null)}
         />

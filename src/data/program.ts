@@ -1,4 +1,4 @@
-import type { Category, CategoryId, ProjectId, ProjectMeta, ProjectState, Quarter } from '../types';
+import type { Category, CategoryId, Program, Project, ProjectStatus } from '../types';
 
 export const DAILY_GOAL_MIN = 180;
 export const WEEK_GOAL_H = 15;
@@ -27,39 +27,39 @@ export const CATEGORY_BY_ID: Record<CategoryId, Category> = Object.fromEntries(
   CATEGORIES.map((c) => [c.id, c]),
 ) as Record<CategoryId, Category>;
 
-export const PROJECTS: ProjectMeta[] = [
-  { id: 'liquid-memories', index: 1, name: 'Liquid Memories', stack: ['GLSL', 'WebGL', 'GSAP'] },
-  { id: 'type-in-motion', index: 2, name: 'Type in Motion', stack: ['Three.js', 'GSAP', 'Typography'] },
-  { id: 'digital-organism', index: 3, name: 'Digital Organism', stack: ['WebGPU', 'Physics', 'Particles'] },
-  { id: 'beyond-space', index: 4, name: 'Beyond Space', stack: ['Three.js', 'Blender', 'ScrollTrigger'] },
-  {
-    id: 'person-in-mirror',
-    index: 5,
-    name: 'The Person in the Mirror',
-    stack: ['Shaders', 'Reflection', 'Interaction'],
-  },
-];
-
-export const PROJECT_BY_ID: Record<ProjectId, ProjectMeta> = Object.fromEntries(
-  PROJECTS.map((p) => [p.id, p]),
-) as Record<ProjectId, ProjectMeta>;
-
-export const DEFAULT_PROJECT_STATE: Record<ProjectId, ProjectState> = Object.fromEntries(
-  PROJECTS.map((p) => [p.id, { status: 'upcoming', progress: 0 }]),
-) as Record<ProjectId, ProjectState>;
-
-export const PROJECT_STATUS_LABEL: Record<ProjectState['status'], string> = {
+export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
   upcoming: 'À venir',
   in_progress: 'En cours',
   done: 'Terminé',
 };
 
-export const QUARTERS: Quarter[] = [
-  { id: 'Q1', title: 'Advanced Motion & Creative UI', months: 'Jan – Mar', start: '2027-01-01', end: '2027-03-31' },
-  { id: 'Q2', title: 'Advanced Three.js & Shaders', months: 'Avr – Juin', start: '2027-04-01', end: '2027-06-30' },
-  { id: 'Q3', title: 'Interactive Experiences', months: 'Juil – Sept', start: '2027-07-01', end: '2027-09-30' },
-  { id: 'Q4', title: 'Production & Positioning', months: 'Oct – Déc', start: '2027-10-01', end: '2027-12-31' },
-];
+const project = (id: string, name: string, stack: string[]): Project => ({
+  id,
+  name,
+  stack,
+  status: 'upcoming',
+  progress: 0,
+});
+
+/** Programme livré par défaut (modifiable ensuite dans l'onglet Roadmap). */
+export const DEFAULT_PROGRAM: Program = {
+  title: 'Roadmap 2027',
+  quarters: [
+    { id: 'q1', label: 'Q1', title: 'Advanced Motion & Creative UI', start: '2027-01-01', end: '2027-03-31' },
+    { id: 'q2', label: 'Q2', title: 'Advanced Three.js & Shaders', start: '2027-04-01', end: '2027-06-30' },
+    { id: 'q3', label: 'Q3', title: 'Interactive Experiences', start: '2027-07-01', end: '2027-09-30' },
+    { id: 'q4', label: 'Q4', title: 'Production & Positioning', start: '2027-10-01', end: '2027-12-31' },
+  ],
+  projects: [
+    project('liquid-memories', 'Liquid Memories', ['GLSL', 'WebGL', 'GSAP']),
+    project('type-in-motion', 'Type in Motion', ['Three.js', 'GSAP', 'Typography']),
+    project('digital-organism', 'Digital Organism', ['WebGPU', 'Physics', 'Particles']),
+    project('beyond-space', 'Beyond Space', ['Three.js', 'Blender', 'ScrollTrigger']),
+    project('person-in-mirror', 'The Person in the Mirror', ['Shaders', 'Reflection', 'Interaction']),
+  ],
+};
+
+export const createDefaultProgram = (): Program => structuredClone(DEFAULT_PROGRAM);
 
 export interface GuidedBlock {
   key: string;

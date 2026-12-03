@@ -693,6 +693,16 @@ ion-button {
   gap: 10px;
 }
 
+.project,
+button.quarter {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
 .project {
   display: block;
   width: 100%;
@@ -703,11 +713,13 @@ ion-button {
   cursor: pointer;
 }
 
-.project:hover {
+.project:hover,
+button.quarter:hover {
   border-color: #343b47;
 }
 
-.project:focus-visible {
+.project:focus-visible,
+button.quarter:focus-visible {
   outline: 2px solid var(--app-accent);
   outline-offset: 2px;
 }
@@ -760,4 +772,35 @@ ion-button {
   .ring-time {
     font-size: 28px;
   }
+}
+
+/* Édition du programme */
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.title-row ion-button {
+  --color: var(--app-text-dim);
+  margin: 0;
+}
+
+.section-head .section-title.flush {
+  margin: 0;
+}
+
+.field-gap {
+  margin-top: 14px;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.editor-actions {
+  display: flex;
+  gap: 8px;
 }

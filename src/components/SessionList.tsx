@@ -10,7 +10,7 @@ import {
 } from '@ionic/react';
 import { useState } from 'react';
 
-import { CATEGORY_BY_ID, PROJECT_BY_ID } from '../data/program';
+import { CATEGORY_BY_ID } from '../data/program';
 import { formatDuration } from '../lib/time';
 import { useStore } from '../state/AppStore';
 import type { Session } from '../types';
@@ -30,10 +30,11 @@ const SessionList: React.FC<Props> = ({
   emptyText = 'Aucune session enregistrée.',
   showHint = true,
 }) => {
-  const { dispatch } = useStore();
+  const { data, dispatch } = useStore();
   const [toDelete, setToDelete] = useState<Session | null>(null);
 
   if (sessions.length === 0) return <p className="empty">{emptyText}</p>;
+  const projectName = new Map(data.program.projects.map((p) => [p.id, p.name]));
 
   return (
     <>
@@ -50,7 +51,9 @@ const SessionList: React.FC<Props> = ({
                   <span className="muted">{s.startTime}</span>
                   <SourceBadge session={s} />
                   <KindBadge categoryId={s.categoryId} />
-                  {s.projectId && <span className="badge badge-project">{PROJECT_BY_ID[s.projectId].name}</span>}
+                  {s.projectId && projectName.has(s.projectId) && (
+                    <span className="badge badge-project">{projectName.get(s.projectId)}</span>
+                  )}
                 </div>
                 {s.label && <p className="session-label">{s.label}</p>}
                 {s.note && <p className="session-note">→ {s.note}</p>}

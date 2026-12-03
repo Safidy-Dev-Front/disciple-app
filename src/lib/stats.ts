@@ -1,4 +1,4 @@
-import { CATEGORY_BY_ID, DAILY_GOAL_MIN, QUARTERS } from '../data/program';
+import { CATEGORY_BY_ID, DAILY_GOAL_MIN } from '../data/program';
 import type { DayStatus, ProjectId, Quarter, Session } from '../types';
 
 import { addDays, weekdayIndex, weekStart } from './time';
@@ -162,6 +162,6 @@ export function quarterTotalSec(sessions: Session[], q: Quarter): number {
   return sessions.reduce((acc, s) => (s.date >= q.start && s.date <= q.end ? acc + s.durationSec : acc), 0);
 }
 
-export function currentQuarter(today: string): Quarter | null {
-  return QUARTERS.find((q) => today >= q.start && today <= q.end) ?? null;
+export function currentQuarter(quarters: Quarter[], today: string): Quarter | null {
+  return quarters.find((q) => today >= q.start && today <= q.end) ?? null;
 }

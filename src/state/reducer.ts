@@ -1,7 +1,17 @@
 import { dayKey, timeOfDay } from '../lib/time';
 import { elapsedMs } from '../lib/timer';
-import { DEFAULT_TIMER } from '../storage/schema';
-import type { AppData, NotifiedState, ProjectId, ProjectState, Session, Settings, TimerState } from '../types';
+import { DEFAULT_TIMER, sortQuarters } from '../storage/schema';
+import type {
+  AppData,
+  NotifiedState,
+  Program,
+  Project,
+  ProjectId,
+  Quarter,
+  Session,
+  Settings,
+  TimerState,
+} from '../types';
 
 export type Action =
   | { type: 'timer/start'; now: number }
@@ -22,15 +32,26 @@ export type Action =
   | { type: 'session/add'; session: Session }
   | { type: 'session/update'; session: Session }
   | { type: 'session/delete'; id: string }
-  | { type: 'project/update'; id: ProjectId; patch: Partial<ProjectState> }
+  | { type: 'project/add'; project: Project }
+  | { type: 'project/update'; id: ProjectId; patch: Partial<Omit<Project, 'id'>> }
+  | { type: 'project/delete'; id: ProjectId }
+  | { type: 'project/move'; id: ProjectId; delta: -1 | 1 }
+  | { type: 'quarter/upsert'; quarter: Quarter }
+  | { type: 'quarter/delete'; id: string }
+  | { type: 'program/rename'; title: string }
   | { type: 'settings/update'; patch: Partial<Settings> }
   | { type: 'data/replace'; data: AppData };
 
 /** Une session sur un projet « À venir » le fait passer « En cours ». */
-function touchProject(projects: AppData['projects'], id: ProjectId | null): AppData['projects'] {
-  if (!id || projects[id].status !== 'upcoming') return projects;
-  return { ...projects, [id]: { ...projects[id], status: 'in_progress' } };
+function touchProject(program: Program, id: ProjectId | null): Program {
+  if (!id || !program.projects.some((p) => p.id === id && p.status === 'upcoming')) return program;
+  return { ...program, projects: program.projects.map((p) => (p.id === id ? { ...p, status: 'in_progress' } : p)) };
 }
+
+const withProjects = (state: AppData, projects: Project[]): AppData => ({
+  ...state,
+  program: { ...state.program, projects },
+});
 
 const sortSessions = (sessions: Session[]): Session[] =>
   [...sessions].sort((a, b) =>
@@ -117,7 +138,7 @@ export function reducer(state: AppData, action: Action): AppData {
       return {
         ...state,
         sessions: sortSessions([session, ...state.sessions]),
-        projects: touchProject(state.projects, session.projectId),
+        program: touchProject(state.program, session.projectId),
         timer: resetTimer(timer),
       };
     }
@@ -126,25 +147,70 @@ export function reducer(state: AppData, action: Action): AppData {
       return {
         ...state,
         sessions: sortSessions([action.session, ...state.sessions]),
-        projects: touchProject(state.projects, action.session.projectId),
+        program: touchProject(state.program, action.session.projectId),
       };
 
     case 'session/update':
       return {
         ...state,
         sessions: sortSessions(state.sessions.map((s) => (s.id === action.session.id ? action.session : s))),
-        projects: touchProject(state.projects, action.session.projectId),
+        program: touchProject(state.program, action.session.projectId),
       };
 
     case 'session/delete':
       return { ...state, sessions: state.sessions.filter((s) => s.id !== action.id) };
 
-    case 'project/update': {
-      const current = state.projects[action.id];
-      const next = { ...current, ...action.patch };
-      next.progress = Math.min(100, Math.max(0, Math.round(next.progress)));
-      return { ...state, projects: { ...state.projects, [action.id]: next } };
+    case 'project/add':
+      if (state.program.projects.some((p) => p.id === action.project.id)) return state;
+      return withProjects(state, [...state.program.projects, action.project]);
+
+    case 'project/update':
+      return withProjects(
+        state,
+        state.program.projects.map((p) => {
+          if (p.id !== action.id) return p;
+          const next = { ...p, ...action.patch };
+          next.progress = Math.min(100, Math.max(0, Math.round(next.progress)));
+          return next;
+        }),
+      );
+
+    case 'project/delete':
+      // Les sessions sont conservées, simplement détachées du projet supprimé.
+      return {
+        ...withProjects(
+          state,
+          state.program.projects.filter((p) => p.id !== action.id),
+        ),
+        sessions: state.sessions.map((s) => (s.projectId === action.id ? { ...s, projectId: null } : s)),
+        timer: timer.projectId === action.id ? { ...timer, projectId: null } : timer,
+      };
+
+    case 'project/move': {
+      const list = [...state.program.projects];
+      const i = list.findIndex((p) => p.id === action.id);
+      const j = i + action.delta;
+      if (i < 0 || j < 0 || j >= list.length) return state;
+      [list[i], list[j]] = [list[j], list[i]];
+      return withProjects(state, list);
     }
+
+    case 'quarter/upsert': {
+      const exists = state.program.quarters.some((q) => q.id === action.quarter.id);
+      const quarters = exists
+        ? state.program.quarters.map((q) => (q.id === action.quarter.id ? action.quarter : q))
+        : [...state.program.quarters, action.quarter];
+      return { ...state, program: { ...state.program, quarters: sortQuarters(quarters) } };
+    }
+
+    case 'quarter/delete':
+      return {
+        ...state,
+        program: { ...state.program, quarters: state.program.quarters.filter((q) => q.id !== action.id) },
+      };
+
+    case 'program/rename':
+      return { ...state, program: { ...state.program, title: action.title } };
 
     case 'notified/mark':
       return { ...state, notified: { ...state.notified, ...action.patch } };

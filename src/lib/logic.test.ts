@@ -62,7 +62,7 @@ describe('chronomètre', () => {
       note: 'next',
     });
     expect(s.timer.status).toBe('idle');
-    expect(s.projects['beyond-space'].status).toBe('in_progress');
+    expect(s.program.projects.find((p) => p.id === 'beyond-space')?.status).toBe('in_progress');
   });
 
   test('refuse une session de moins d’une minute', () => {
@@ -128,7 +128,7 @@ describe('outils', () => {
     });
     expect(data.sessions).toHaveLength(1);
     expect(data.timer.status).toBe('paused');
-    expect(data.projects['liquid-memories'].status).toBe('upcoming');
+    expect(data.program.projects.find((p) => p.id === 'liquid-memories')?.status).toBe('upcoming');
   });
 
   test('les données de test sont valides et déterministes', () => {
