@@ -142,9 +142,14 @@ const Today: React.FC = () => {
                 {mm}
               </span>
               <div className="hero-secs" aria-hidden="true">
-                <span className="ghost">{pad2((sec + 59) % 60)}</span>
-                <span>{ss}</span>
-                <span className="ghost">{pad2((sec + 1) % 60)}</span>
+                {/* Remonté à chaque seconde : la colonne glisse d'un cran vers le haut. */}
+                <div key={sec} className="secs-roll">
+                  <span>{pad2((sec + 58) % 60)}</span>
+                  <span className="out">{pad2((sec + 59) % 60)}</span>
+                  <span className="cur">{ss}</span>
+                  <span>{pad2((sec + 1) % 60)}</span>
+                  <span>{pad2((sec + 2) % 60)}</span>
+                </div>
               </div>
             </div>
 

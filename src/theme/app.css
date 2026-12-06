@@ -218,22 +218,68 @@ h2 {
   letter-spacing: -0.01em;
 }
 
+/* Secondes : colonne qui glisse d'un cran à chaque tic (précédente, courante, suivante). */
 .hero-secs {
-  display: flex;
-  flex-direction: column;
+  --row: 0.95em;
   align-self: center;
+  height: calc(var(--row) * 3);
+  overflow: hidden;
   font-size: clamp(36px, 11vw, 54px);
   font-weight: 500;
-  line-height: 0.95;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
 }
 
-.hero-secs .ghost {
-  font-size: 0.82em;
+.secs-roll {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--row) * -1));
+  animation: secs-slide 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.secs-roll span {
+  display: block;
+  height: var(--row);
+  line-height: var(--row);
   color: transparent;
   -webkit-text-stroke: 1px #c4c4c4;
-  opacity: 0.8;
+  transform: scale(0.82);
+  transform-origin: left center;
+}
+
+.secs-roll .cur {
+  color: var(--app-ink);
+  -webkit-text-stroke-color: transparent;
+  transform: none;
+  animation: secs-in 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.secs-roll .out {
+  animation: secs-out 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes secs-slide {
+  from {
+    transform: translateY(0);
+  }
+}
+
+@keyframes secs-in {
+  from {
+    color: transparent;
+    -webkit-text-stroke-color: #c4c4c4;
+    transform: scale(0.82);
+  }
+}
+
+@keyframes secs-out {
+  from {
+    color: var(--app-ink);
+    -webkit-text-stroke-color: transparent;
+    transform: none;
+  }
 }
 
 .hero-foot {
@@ -754,42 +800,121 @@ ion-modal ion-toolbar {
   --border-width: 0;
 }
 
-/* Barre d'onglets : pastilles rondes collées, l'onglet actif en noir. */
+/* Barre d'onglets « liquid glass » : capsule de verre dépoli qui flotte au-dessus
+   du contenu, goutte noire qui glisse et se déforme sous l'onglet actif. */
 ion-tab-bar.pill-tabs {
+  --tab: 60px;
+  --pad: 6px;
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  transform: translateX(-50%);
   justify-content: center;
   gap: 0;
+  width: auto;
   height: auto;
-  min-height: 88px;
+  padding: var(--pad);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 999px;
   contain: none;
   overflow: visible;
-  padding: 10px 0 calc(env(safe-area-inset-bottom, 0px) + 14px);
-  border: 0;
-  --background: var(--app-bg);
+  --background: linear-gradient(160deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.28));
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.14),
+    0 2px 6px rgba(0, 0, 0, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.06);
 }
 
 ion-tab-bar.pill-tabs ion-tab-button {
-  flex: 0 0 60px;
-  width: 60px;
-  height: 60px;
-  margin: 0 -2px;
+  position: relative;
+  z-index: 1;
+  flex: 0 0 var(--tab);
+  width: var(--tab);
+  height: var(--tab);
   border-radius: 50%;
-  border: 1.5px solid var(--app-border);
-  --background: var(--app-raised);
+  --background: transparent;
+  --background-focused: transparent;
   --color: var(--app-ink);
   --color-selected: var(--app-on-ink);
   --ripple-color: transparent;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  transition: color 0.25s ease;
 }
 
 ion-tab-bar.pill-tabs ion-tab-button ion-icon {
   font-size: 22px;
   margin: 0;
+  transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
-ion-tab-bar.pill-tabs ion-tab-button.tab-selected {
-  --background: var(--app-ink);
-  border-color: var(--app-ink);
-  z-index: 1;
+ion-tab-bar.pill-tabs ion-tab-button.tab-selected ion-icon {
+  transform: scale(1.08);
+}
+
+ion-tab-bar.pill-tabs ion-tab-button:active ion-icon {
+  transform: scale(0.88);
+}
+
+.liquid-indicator {
+  position: absolute;
+  z-index: 0;
+  top: var(--pad, 6px);
+  bottom: var(--pad, 6px);
+  left: calc(var(--pad, 6px) + var(--i) * var(--tab, 60px));
+  right: calc(var(--pad, 6px) + (var(--n) - 1 - var(--i)) * var(--tab, 60px));
+  border-radius: 999px;
+  background:
+    radial-gradient(120% 80% at 30% 0%, rgba(255, 255, 255, 0.28), transparent 55%),
+    linear-gradient(180deg, #2a2a2a, #050505);
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+/* Reflet spéculaire. */
+.liquid-indicator::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 22%;
+  right: 22%;
+  height: 32%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0));
+}
+
+/* Deux noms identiques : alterner la classe relance l'animation à chaque changement. */
+.liquid-indicator.morph-a {
+  animation: liquid-a 0.55s cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+.liquid-indicator.morph-b {
+  animation: liquid-b 0.55s cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+
+@keyframes liquid-a {
+  30% {
+    transform: scaleY(0.82);
+  }
+  65% {
+    transform: scaleY(1.06);
+  }
+}
+@keyframes liquid-b {
+  30% {
+    transform: scaleY(0.82);
+  }
+  65% {
+    transform: scaleY(1.06);
+  }
+}
+
+/* La barre flotte : on réserve sa place en bas de chaque page. */
+.page {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 120px);
 }
 
 /* ---------- Semaine ---------- */
@@ -1082,6 +1207,12 @@ button.quarter:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .secs-roll,
+  .secs-roll span,
+  .liquid-indicator {
+    animation: none !important;
+    transition: none !important;
+  }
   .round-btn:active,
   .pill-switch button:active {
     transform: none;
