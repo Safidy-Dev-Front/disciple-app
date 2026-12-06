@@ -13,7 +13,14 @@ const GOAL_MS = DAILY_GOAL_MIN * 60_000;
  * HTML simple (pas de composants Ionic : leurs web components ne sont pas
  * enregistrés dans le document de la fenêtre flottante).
  */
-const MiniTimerView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+interface Props {
+  onClose: () => void;
+  /** Fenêtre Picture-in-Picture Android : non cliquable, alertes en bandeau,
+   *  boutons fournis par le système (Pause / Reprendre). */
+  compact?: boolean;
+}
+
+const MiniTimerView: React.FC<Props> = ({ onClose, compact = false }) => {
   const { data, dispatch } = useStore();
   const { alert, dismiss } = useAlert();
   const { timer } = data;
@@ -38,8 +45,8 @@ const MiniTimerView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   const t = Date.now;
   return (
-    <div className={`mini mini-${timer.status}${alert ? ' has-alert' : ''}`}>
-      {alert ? (
+    <div className={`mini mini-${timer.status}${alert ? ' has-alert' : ''}${compact ? ' mini-compact' : ''}`}>
+      {alert && !compact ? (
         <div className={`mini-alert mini-alert-${alert.kind}`} role="alert">
           <strong>{alert.title}</strong>
           <span>{alert.body}</span>
@@ -61,26 +68,28 @@ const MiniTimerView: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </div>
             <span>{formatHMS(dayMs)} / 03:00:00</span>
           </div>
-          <div className="mini-actions">
-            {timer.status === 'idle' && (
-              <button type="button" className="primary" onClick={() => dispatch({ type: 'timer/start', now: t() })}>
-                ▶ Démarrer
+          {!compact && (
+            <div className="mini-actions">
+              {timer.status === 'idle' && (
+                <button type="button" className="primary" onClick={() => dispatch({ type: 'timer/start', now: t() })}>
+                  ▶ Démarrer
+                </button>
+              )}
+              {running && (
+                <button type="button" onClick={() => dispatch({ type: 'timer/pause', now: t() })}>
+                  ❚❚ Pause
+                </button>
+              )}
+              {timer.status === 'paused' && (
+                <button type="button" className="primary" onClick={() => dispatch({ type: 'timer/resume', now: t() })}>
+                  ▶ Reprendre
+                </button>
+              )}
+              <button type="button" className="ghost" onClick={onClose} aria-label="Fermer le mini-minuteur">
+                ✕
               </button>
-            )}
-            {running && (
-              <button type="button" onClick={() => dispatch({ type: 'timer/pause', now: t() })}>
-                ❚❚ Pause
-              </button>
-            )}
-            {timer.status === 'paused' && (
-              <button type="button" className="primary" onClick={() => dispatch({ type: 'timer/resume', now: t() })}>
-                ▶ Reprendre
-              </button>
-            )}
-            <button type="button" className="ghost" onClick={onClose} aria-label="Fermer le mini-minuteur">
-              ✕
-            </button>
-          </div>
+            </div>
+          )}
         </>
       )}
     </div>

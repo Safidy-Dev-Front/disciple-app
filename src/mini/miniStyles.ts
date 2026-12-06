@@ -3,7 +3,7 @@ export const MINI_CSS = `
 :root { color-scheme: light; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #e8e8e8; color: #0a0a0a;
-  font: 13px/1.35 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
+  font: 13px/1.35 'Space Grotesk Variable', 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased; overflow: hidden; }
 #mini-root { height: 100%; }
 .mini { height: 100%; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px;
@@ -16,7 +16,7 @@ html, body { margin: 0; height: 100%; background: #e8e8e8; color: #0a0a0a;
   border-radius: 50%; background: #8a8a8a; vertical-align: 1px; }
 .mini-running .mini-dot::before { background: #e5484d; }
 .mini-paused .mini-dot::before { background: #f5a623; }
-.mini-time { font: 500 44px/1.05 'Space Grotesk', -apple-system, 'Helvetica Neue', sans-serif;
+.mini-time { font: 500 44px/1.05 'Space Grotesk Variable', 'Space Grotesk', -apple-system, 'Helvetica Neue', sans-serif;
   font-variant-numeric: tabular-nums; letter-spacing: -0.04em; text-align: center; }
 .mini-detail { text-align: center; color: #0a0a0a; font-size: 12px; min-height: 16px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -36,4 +36,17 @@ button.ghost { flex: 0 0 auto; background: transparent; color: #8a8a8a; }
 .mini-alert-goal strong { color: #1f8f4e; }
 .mini-alert span { color: #5a5a5a; }
 .mini-alert button { flex: 0 0 auto; margin-top: 4px; background: #0a0a0a; border-color: #0a0a0a; color: #f5f5f5; }
+
+/* Android : fenêtre flottante Picture-in-Picture (16:9, tailles en unités d'écran). */
+body.in-pip > ion-app { visibility: hidden; }
+.native-pip { position: fixed; inset: 0; z-index: 2147483647; background: #e8e8e8; }
+.mini-compact { gap: 2vh; padding: 7vh 7vw 8vh; border-top-width: 2.4vh; justify-content: space-between; }
+.mini-compact .mini-head { font-size: 10vh; }
+.mini-compact .mini-time { font-size: 42vh; line-height: 1; text-align: left; letter-spacing: -0.05em; }
+.mini-compact .mini-detail { font-size: 10vh; min-height: 0; text-align: left; }
+.mini-compact .mini-day { font-size: 8.5vh; gap: 3vw; }
+.mini-compact .mini-bar { height: 2.6vh; }
+.mini-banner { font-weight: 600; color: #0a0a0a; }
+.mini-banner-goal { color: #1f8f4e; }
+.mini-banner-target, .mini-banner-block { color: #e5484d; }
 `;

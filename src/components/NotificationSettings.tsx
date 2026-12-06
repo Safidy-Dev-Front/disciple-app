@@ -157,11 +157,13 @@ const NotificationSettings: React.FC = () => {
         </IonItem>
         <IonItem>
           <IonToggle checked={settings.autoMiniTimer} onIonChange={(e) => update({ autoMiniTimer: e.detail.checked })}>
-            Mini-minuteur flottant au démarrage
+            {mini.mode === 'native' ? 'Fenêtre flottante en quittant l’app' : 'Mini-minuteur flottant au démarrage'}
             <IonNote className="toggle-note">
-              {mini.mode === 'pip'
-                ? 'Fenêtre toujours au premier plan, visible quand l’app est réduite.'
-                : 'Ouverture automatique réservée à Chrome / Edge. Ici, utilise le bouton « Mini-minuteur flottant ».'}
+              {mini.mode === 'native'
+                ? 'Quand tu quittes l’app avec une session en cours, le chrono continue dans une fenêtre flottante.'
+                : mini.mode === 'pip'
+                  ? 'Fenêtre toujours au premier plan, visible quand l’app est réduite.'
+                  : 'Ouverture automatique réservée à Chrome / Edge. Ici, utilise le bouton « Mini-minuteur flottant ».'}
             </IonNote>
           </IonToggle>
         </IonItem>
