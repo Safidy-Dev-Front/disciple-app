@@ -3,11 +3,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { useNow } from '../hooks/useNow';
 import { playChime } from '../lib/audio';
-import { showSystemNotification } from '../lib/notify';
+import { isNative, showSystemNotification, syncScheduledReminders } from '../lib/notify';
 import { formatHMS } from '../lib/time';
 import { elapsedMs } from '../lib/timer';
 import { useStore } from '../state/AppStore';
-import { checkReminders, type ReminderEvent } from '../state/reminders';
+import { checkReminders, planReminders, type ReminderEvent } from '../state/reminders';
 
 const BASE_TITLE = 'Discipline 2027 — Creative Dev';
 
@@ -47,7 +47,8 @@ const NotificationCenter: React.FC<{ children: React.ReactNode }> = ({ children 
   const emit = useCallback((events: ReminderEvent[]) => {
     const { settings: s } = latest.current;
     for (const event of events) {
-      if (s.notifications && appIsInBackground()) {
+      // Android : les notifications système sont déjà programmées à l'avance.
+      if (s.notifications && !isNative && appIsInBackground()) {
         void showSystemNotification({ title: event.title, body: event.body, tag: event.tag, sticky: event.sticky });
       }
     }
@@ -82,6 +83,18 @@ const NotificationCenter: React.FC<{ children: React.ReactNode }> = ({ children 
       document.removeEventListener('visibilitychange', check);
     };
   }, [running, dispatch, emit]);
+
+  // Android : reprogramme les rappels à chaque changement d'état (léger délai pour
+  // regrouper les modifications successives).
+  const { settings, sessions, notified } = data;
+  useEffect(() => {
+    if (!isNative) return;
+    const id = window.setTimeout(() => {
+      const d = latest.current;
+      void syncScheduledReminders(d.settings.notifications ? planReminders(d, Date.now()) : []);
+    }, 400);
+    return () => window.clearTimeout(id);
+  }, [timer, settings, sessions, notified]);
 
   // Temps du chrono dans le titre de l'onglet / de la fenêtre.
   const now = useNow(running);

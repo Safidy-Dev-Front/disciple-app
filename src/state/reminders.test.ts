@@ -4,7 +4,7 @@ import { createEmptyData, parseAppData } from '../storage/schema';
 import type { AppData } from '../types';
 
 import { reducer } from './reducer';
-import { checkReminders } from './reminders';
+import { checkReminders, planReminders } from './reminders';
 
 const MIN = 60_000;
 // Mercredi 6 janvier 2027, 10:00 (heure locale)
@@ -89,5 +89,50 @@ describe('moteur de rappels', () => {
     expect(old.settings).toMatchObject({ sprintWeek: true, notifications: false, dailyReminderHour: 19 });
     expect(old.notified).toEqual({ goalFor: null, dailyReminderFor: null });
     expect(parseAppData({ settings: { dailyReminderHour: null } }).settings.dailyReminderHour).toBeNull();
+  });
+});
+
+describe('planification des rappels (notifications natives)', () => {
+  const at = (plan: ReturnType<typeof planReminders>) => plan.map((p) => [p.event.kind, (p.at - T0) / MIN]);
+
+  test('session guidée : fin de chaque bloc puis 3 h validées, aux bons instants', () => {
+    const d = started({ guided: true });
+    const plan = planReminders(d, T0 + 10 * MIN);
+    expect(plan.map((p) => p.event.kind)).toEqual(['block', 'block', 'block', 'block', 'goal']);
+    expect(plan.map((p) => Math.round((p.at - T0) / MIN))).toEqual([75, 90, 165, 180, 180]);
+  });
+
+  test('minuteur libre : une seule notification, rien si déjà écoulé', () => {
+    const d = started({ targetMin: 50 });
+    expect(
+      planReminders(d, T0)
+        .filter((p) => p.event.kind === 'target')
+        .map((p) => Math.round((p.at - T0) / MIN)),
+    ).toEqual([50]);
+    expect(planReminders(d, T0 + 60 * MIN).some((p) => p.event.kind === 'target')).toBe(false);
+  });
+
+  test('pause trop longue programmée depuis le début de la pause', () => {
+    let d = started();
+    d = { ...d, settings: { ...d.settings, pauseReminderMin: 15 } };
+    d = reducer(d, { type: 'timer/pause', now: T0 + 20 * MIN });
+    expect(at(planReminders(d, T0 + 21 * MIN))).toEqual([['pause', 35 + 1 / 60]]);
+  });
+
+  test('rappel du soir : jours de travail seulement, pas pour aujourd’hui si déjà passé', () => {
+    const d = { ...createEmptyData() };
+    d.settings = { ...d.settings, dailyReminderHour: 19 };
+    // Mercredi 10:00 → mer, jeu, ven, puis lun, mar, mer suivants (week-end exclu)
+    const plan = planReminders(d, T0, 7);
+    const days = plan.map((p) => new Date(p.at).getDay());
+    expect(days).toEqual([3, 4, 5, 1, 2, 3]);
+    expect(plan.every((p) => new Date(p.at).getHours() === 19)).toBe(true);
+    // Mercredi 20:00 : celui du jour est déjà dû (moteur temps réel), pas reprogrammé
+    expect(new Date(planReminders(d, T0 + 10 * 60 * MIN, 7)[0].at).getDay()).toBe(4);
+  });
+
+  test('chrono à l’arrêt sans rappel du soir : rien à programmer', () => {
+    const d = parseAppData(createEmptyData());
+    expect(planReminders({ ...d, settings: { ...d.settings, dailyReminderHour: null } }, T0)).toEqual([]);
   });
 });

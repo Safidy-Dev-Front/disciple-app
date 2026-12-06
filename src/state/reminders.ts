@@ -131,3 +131,74 @@ export function checkReminders(data: AppData, now: number): ReminderCheck {
 
   return { events, timerPatch, notifiedPatch };
 }
+
+export interface PlannedReminder {
+  /** Instant de déclenchement (ms epoch). */
+  at: number;
+  event: ReminderEvent;
+}
+
+const DAY_MS = 86_400_000;
+/** Marge après chaque seuil, pour être sûr qu'il est franchi au moment du test. */
+const NUDGE_MS = 1000;
+
+/**
+ * Calcule à l'avance les rappels à venir, pour les confier au système (Android
+ * endort le JavaScript d'une app en arrière-plan : il faut tout programmer).
+ * Rejoue `checkReminders` à chaque instant candidat, en propageant ses drapeaux :
+ * la planification ne peut donc jamais diverger du moteur temps réel.
+ * Valable tant que l'état ne change pas : à reprogrammer à chaque modification.
+ */
+export function planReminders(data: AppData, now: number, horizonDays = 7): PlannedReminder[] {
+  const { timer, settings } = data;
+  const candidates: number[] = [];
+  const elapsed = elapsedMs(timer, now);
+
+  if (timer.status === 'running') {
+    const toAt = (elapsedTarget: number) => now + (elapsedTarget - elapsed) + NUDGE_MS;
+    if (timer.guided) {
+      let acc = 0;
+      for (const b of GUIDED_BLOCKS) {
+        acc += b.minutes * 60_000;
+        if (acc > elapsed) candidates.push(toAt(acc));
+      }
+    } else if (timer.targetMin !== null && !timer.targetNotified) {
+      candidates.push(toAt(timer.targetMin * 60_000));
+    }
+    const left = DAILY_GOAL_SEC * 1000 - todayTotalMs(data, now);
+    if (left > 0) candidates.push(now + left + NUDGE_MS);
+  }
+
+  if (timer.status === 'paused' && settings.pauseReminderMin !== null && timer.pausedAt !== null) {
+    candidates.push(timer.pausedAt + settings.pauseReminderMin * 60_000 + NUDGE_MS);
+  }
+
+  if (settings.dailyReminderHour !== null) {
+    for (let d = 0; d <= horizonDays; d++) {
+      const day = new Date(now + d * DAY_MS);
+      day.setHours(settings.dailyReminderHour, 0, 0, 0);
+      candidates.push(day.getTime() + NUDGE_MS);
+    }
+  }
+
+  // Ce qui est déjà dû est émis tout de suite par le moteur temps réel (app ouverte).
+  const future = [...new Set(candidates)].filter((at) => at > now + 2 * NUDGE_MS).sort((a, b) => a - b);
+  const advance = (state: AppData, at: number) => {
+    const { events, timerPatch, notifiedPatch } = checkReminders(state, at);
+    const next = {
+      ...state,
+      timer: { ...state.timer, ...timerPatch },
+      notified: { ...state.notified, ...notifiedPatch },
+    };
+    return { events, next };
+  };
+  // On part de l'état tel qu'il sera une fois les rappels déjà dus émis.
+  let state = advance(data, now).next;
+  const plan: PlannedReminder[] = [];
+  for (const at of future) {
+    const step = advance(state, at);
+    state = step.next;
+    for (const event of step.events) plan.push({ at, event });
+  }
+  return plan;
+}
