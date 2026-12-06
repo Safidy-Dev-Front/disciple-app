@@ -15,7 +15,7 @@ import { formatDuration } from '../lib/time';
 import { useStore } from '../state/AppStore';
 import type { Session } from '../types';
 
-import { KindBadge, SourceBadge } from './Badges';
+import { SourceBadge } from './Badges';
 
 interface Props {
   sessions: Session[];
@@ -41,16 +41,19 @@ const SessionList: React.FC<Props> = ({
       <IonList inset className="session-list">
         {sessions.map((s) => (
           <IonItemSliding key={s.id}>
-            <IonItem button detail={false} onClick={() => onEdit(s)}>
+            <IonItem button detail={false} lines="none" className="row-item" onClick={() => onEdit(s)}>
               <IonLabel>
-                <div className="session-title">
-                  <span>{CATEGORY_BY_ID[s.categoryId].label}</span>
-                  <span className="mono">{formatDuration(s.durationSec)}</span>
+                <div className="row-main">
+                  <div className="row-left">
+                    <span className="row-eyebrow">
+                      {s.startTime} · {CATEGORY_BY_ID[s.categoryId].kind === 'THEORY' ? 'Théorie' : 'Pratique'}
+                    </span>
+                    <span className="row-title">{CATEGORY_BY_ID[s.categoryId].label}</span>
+                  </div>
+                  <span className="row-value mono">{formatDuration(s.durationSec)}</span>
                 </div>
                 <div className="session-meta">
-                  <span className="muted">{s.startTime}</span>
                   <SourceBadge session={s} />
-                  <KindBadge categoryId={s.categoryId} />
                   {s.projectId && projectName.has(s.projectId) && (
                     <span className="badge badge-project">{projectName.get(s.projectId)}</span>
                   )}

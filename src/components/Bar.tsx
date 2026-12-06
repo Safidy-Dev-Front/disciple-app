@@ -7,7 +7,7 @@ interface Marker {
 interface Props {
   /** 0–1 */
   value: number;
-  tone?: 'primary' | 'success' | 'sprint' | 'muted' | 'theory';
+  tone?: 'primary' | 'success' | 'sprint' | 'muted' | 'theory' | 'ink';
   markers?: Marker[];
   height?: number;
   label?: string;

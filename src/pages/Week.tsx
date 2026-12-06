@@ -1,20 +1,10 @@
-import {
-  IonButton,
-  IonContent,
-  IonHeader,
-  IonIcon,
-  IonItem,
-  IonList,
-  IonPage,
-  IonTitle,
-  IonToggle,
-  IonToolbar,
-} from '@ionic/react';
-import { addOutline, checkmarkCircle, ellipseOutline, flameOutline } from 'ionicons/icons';
+import { IonButton, IonContent, IonIcon, IonPage } from '@ionic/react';
+import { addOutline, checkmarkCircle, ellipseOutline, flame } from 'ionicons/icons';
 import { Fragment, useMemo, useState } from 'react';
 
 import { StatusBadge } from '../components/Badges';
 import Bar from '../components/Bar';
+import { PillSwitch, RoundButton, TopBar } from '../components/Chrome';
 import NotificationSettings from '../components/NotificationSettings';
 import SessionEditor, { type EditorRequest } from '../components/SessionEditor';
 import SessionList from '../components/SessionList';
@@ -113,42 +103,61 @@ const Week: React.FC = () => {
   }, [visibleSessions]);
   const hasMore = sessions.some((s) => s.date < cutoff);
 
+  const goalSec = goalH * 3600;
+  const [weekH, weekDec] = formatHoursDecimal(weekSec).replace(' h', '').split(',');
+
   return (
     <IonPage>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>Semaine & Stats</IonTitle>
-        </IonToolbar>
-      </IonHeader>
       <IonContent>
         <div className="page">
-          {/* Cumul de la semaine */}
-          <section className="card">
-            <div className="card-head">
-              <h2>Semaine du {formatDayShort(monday)}</h2>
-              <span className="muted small">
-                {validatedDays}/{settings.sprintWeek ? 6 : 5} jours à 3h
+          <TopBar>
+            <PillSwitch
+              label="Rythme de la semaine"
+              value={settings.sprintWeek ? 'sprint' : 'normal'}
+              options={[
+                { value: 'normal', label: '5 j' },
+                { value: 'sprint', label: 'Sprint 6 j' },
+              ]}
+              onChange={(v) => dispatch({ type: 'settings/update', patch: { sprintWeek: v === 'sprint' } })}
+            />
+          </TopBar>
+
+          {/* Cumul de la semaine en très gros */}
+          <section className="hero week-hero">
+            <div className="hero-clock week-clock">
+              <span className="hero-num">
+                {weekH}
+                {weekDec && <small>,{weekDec}</small>}
               </span>
+              <p className="hero-date">
+                heures
+                <br />
+                sur {goalH} h
+              </p>
             </div>
-            <div className="week-total">
-              <span className="mono big">{formatHoursDecimal(weekSec)}</span>
-              <span className="muted"> / {goalH} h</span>
+            <div className="hero-foot">
+              <h1 className="hero-title">Semaine du {formatDayShort(monday)}</h1>
+              <div className="hero-meta">
+                <span>
+                  {validatedDays}/{settings.sprintWeek ? 6 : 5} jours à 3h
+                </span>
+                <span>
+                  {remainingSec > 0
+                    ? `Reste ${formatDuration(remainingSec)}`
+                    : `Objectif atteint (+${formatDuration(-remainingSec)})`}
+                </span>
+              </div>
             </div>
             <Bar
               value={weekSec / scaleSec}
-              tone={weekSec >= goalH * 3600 ? 'success' : 'primary'}
-              height={12}
+              tone={weekSec >= goalSec ? 'success' : 'ink'}
+              height={4}
               label="Cumul de la semaine"
               markers={[
                 { at: (WEEK_GOAL_H * 3600) / scaleSec, label: '15 h' },
                 { at: (SPRINT_WEEK_GOAL_H * 3600) / scaleSec, label: '18 h' },
               ]}
             />
-            <p className="muted small week-remaining">
-              {remainingSec > 0
-                ? `Reste ${formatDuration(remainingSec)} pour atteindre ${goalH} h.`
-                : `Objectif ${goalH} h atteint (+${formatDuration(-remainingSec)}).`}
-            </p>
             <div className="week-strip">
               {week.map((d) => (
                 <div key={d.key} className={`week-day status-${d.status}${d.key === today ? ' is-today' : ''}`}>
@@ -160,65 +169,51 @@ const Week: React.FC = () => {
             </div>
           </section>
 
-          <IonList inset className="form-list">
-            <IonItem>
-              <IonToggle
-                checked={settings.sprintWeek}
-                onIonChange={(e) => dispatch({ type: 'settings/update', patch: { sprintWeek: e.detail.checked } })}
-              >
-                Mode sprint <span className="muted">(6 jours · 18 h)</span>
-              </IonToggle>
-            </IonItem>
-          </IonList>
-
           {/* Série */}
-          <section className="card streak">
-            <IonIcon icon={flameOutline} className="streak-icon" />
-            <div>
-              <div className="mono big">
-                {streak.current} jour{streak.current > 1 ? 's' : ''}
+          <section className="row-card is-active">
+            <div className="row-main">
+              <div className="row-left">
+                <span className="row-eyebrow">Record {streak.best} · repos sans casser la série</span>
+                <span className="row-title">Série en cours</span>
               </div>
-              <div className="muted small">
-                Série en cours · record {streak.best} · les jours de repos ne cassent pas la série
-              </div>
+              <span className="row-value mono">
+                <IonIcon icon={flame} className="streak-icon" aria-hidden="true" />
+                {streak.current} j
+              </span>
             </div>
           </section>
 
           {/* 7 derniers jours */}
-          <section className="card">
-            <div className="card-head">
-              <h2>7 derniers jours</h2>
-            </div>
-            <div className="days">
-              {last7.map((d) => (
-                <div key={d.key} className={`day-row${d.key === today ? ' is-today' : ''}`}>
-                  <div className="day-row-head">
-                    <span className="day-name">
-                      <IonIcon
-                        icon={isValidated(d.status) ? checkmarkCircle : ellipseOutline}
-                        className={isValidated(d.status) ? 'ok' : 'muted'}
-                      />
-                      {formatDayShort(d.key)}
-                    </span>
-                    <span className="day-right">
-                      <span className="mono small">{formatDuration(d.totals.total)}</span>
+          <h2 className="display-title section-gap">7 derniers jours</h2>
+          <div className="rows">
+            {last7.map((d) => (
+              <div key={d.key} className={`row-card${d.key === today ? ' is-active' : ''}`}>
+                <div className="row-main">
+                  <div className="row-left">
+                    <span className="row-eyebrow">
                       <StatusBadge status={d.status} />
                     </span>
+                    <span className="row-title day-title">{formatDayShort(d.key)}</span>
                   </div>
-                  <Bar
-                    value={d.totals.total / DAILY_GOAL_SEC}
-                    tone={d.status === 'sprint' ? 'sprint' : d.status === 'validated' ? 'success' : 'primary'}
-                    height={6}
-                  />
+                  <span className="row-value mono">{formatDuration(d.totals.total)}</span>
+                  {isValidated(d.status) && (
+                    <span className={`row-flag ${d.status === 'sprint' ? 'sun' : 'check'}`} aria-hidden="true" />
+                  )}
                 </div>
-              ))}
-            </div>
-          </section>
+                <Bar
+                  value={d.totals.total / DAILY_GOAL_SEC}
+                  tone={d.status === 'sprint' ? 'sprint' : d.status === 'validated' ? 'success' : 'ink'}
+                  height={3}
+                />
+              </div>
+            ))}
+          </div>
 
           {/* Ratio théorie / pratique */}
+          <h2 className="display-title section-gap">Théorie / Pratique</h2>
           <section className="card">
             <div className="card-head">
-              <h2>Théorie vs Pratique</h2>
+              <h2>Répartition</h2>
               <span className="muted small">repère 30 % / 70 %</span>
             </div>
             <RatioRow title="Cette semaine" ratio={weekRatio} />
@@ -229,11 +224,8 @@ const Week: React.FC = () => {
 
           {/* Sessions */}
           <div className="section-head">
-            <h2>Sessions enregistrées</h2>
-            <IonButton size="small" fill="outline" onClick={() => setEditor({ mode: 'add' })}>
-              <IonIcon slot="start" icon={addOutline} />
-              Ajout manuel
-            </IonButton>
+            <h2 className="display-title">Sessions</h2>
+            <RoundButton icon={addOutline} label="Ajout manuel" onClick={() => setEditor({ mode: 'add' })} />
           </div>
           {grouped.length === 0 ? (
             <p className="empty">Aucune session sur cette période.</p>

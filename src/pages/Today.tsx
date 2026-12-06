@@ -2,16 +2,12 @@ import {
   IonAlert,
   IonButton,
   IonContent,
-  IonHeader,
   IonIcon,
   IonItem,
   IonList,
   IonPage,
   IonSelect,
   IonSelectOption,
-  IonTitle,
-  IonToggle,
-  IonToolbar,
 } from '@ionic/react';
 import {
   addOutline,
@@ -26,15 +22,15 @@ import { useMemo, useState } from 'react';
 
 import { SourceBadge, StatusBadge } from '../components/Badges';
 import Bar from '../components/Bar';
+import { PillSwitch, RoundButton, TopBar } from '../components/Chrome';
 import { CategorySelect, ProjectSelect } from '../components/Pickers';
-import ProgressRing from '../components/ProgressRing';
 import SessionEditor, { type EditorRequest } from '../components/SessionEditor';
 import SessionList from '../components/SessionList';
 import { CATEGORY_BY_ID, DAILY_GOAL_MIN, GUIDED_BLOCKS } from '../data/program';
 import { useNow } from '../hooks/useNow';
 import { unlockAudio } from '../lib/audio';
 import { DAILY_GOAL_SEC, SPRINT_THRESHOLD_SEC, dayStatus, getDay, totalsByDay } from '../lib/stats';
-import { dayKey, formatDayLong, formatDuration, formatHMS, timeOfDay, todayKey } from '../lib/time';
+import { dayKey, formatDuration, formatHMS, pad2, splitDay, timeOfDay, todayKey } from '../lib/time';
 import { elapsedMs, guidedPosition } from '../lib/timer';
 import { useMiniTimer } from '../mini/MiniTimerProvider';
 import { useStore } from '../state/AppStore';
@@ -109,76 +105,71 @@ const Today: React.FC = () => {
     dispatch({ type: 'timer/configure', patch: { guided: on, blocksNotified: guidedPosition(elapsed).completed } });
   };
 
+  const [hh, mm, ss] = formatHMS(elapsed).split(':');
+  const sec = Number(ss);
+  const [weekday, dayMonth] = splitDay(today);
+  const dayRatio = totalMs / GOAL_MS;
+  const statusLabel = timer.status === 'running' ? 'En cours' : timer.status === 'paused' ? 'En pause' : 'Prête';
+
   return (
     <IonPage>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>Aujourd'hui</IonTitle>
-        </IonToolbar>
-      </IonHeader>
       <IonContent>
         <div className="page">
-          <header className="page-head">
-            <p className="eyebrow">Discipline 2027 — Creative Dev</p>
-            <h1>{formatDayLong(today)}</h1>
-          </header>
+          <TopBar>
+            <PillSwitch
+              label="Mode de session"
+              value={timer.guided ? 'guided' : 'free'}
+              options={[
+                { value: 'free', label: 'Libre' },
+                { value: 'guided', label: 'Guidée 3h' },
+              ]}
+              onChange={(v) => toggleGuided(v === 'guided')}
+            />
+          </TopBar>
 
-          {/* Progression du jour */}
-          <section className="card center">
-            <ProgressRing value={totalMs / GOAL_MS} tone={tone}>
-              <div className="mono ring-time">{formatHMS(totalMs)}</div>
-              <div className="muted small">sur 03:00:00</div>
-              <StatusBadge status={status} />
-            </ProgressRing>
-            <p className="remaining">
-              {remainingMs > 0 ? (
-                <>
-                  Reste <strong className="mono">{formatHMS(remainingMs)}</strong> pour valider la journée
-                </>
-              ) : (
-                <>
-                  Objectif atteint · <strong className="mono">+{formatHMS(-remainingMs)}</strong>
-                </>
-              )}
-            </p>
-            <div className="split">
-              <span>
-                <SourceBadge session={{ source: 'live', adjusted: false }} /> {formatDuration(saved.live)}
+          {/* Chronomètre : gros chiffres heures / minutes, secondes en colonne */}
+          <section className={`hero timer-${timer.status}`} aria-label="Chronomètre de session">
+            <div className="hero-clock" role="timer" aria-label={formatHMS(elapsed)}>
+              <span className="hero-num" aria-hidden="true">
+                {hh}
               </span>
-              <span>
-                <SourceBadge session={{ source: 'manual', adjusted: false }} /> {formatDuration(saved.manual)}
+              <p className="hero-date">
+                {weekday},
+                <br />
+                {dayMonth}
+              </p>
+              <span className="hero-num" aria-hidden="true">
+                {mm}
               </span>
-              {timerCountsToday && <span className="muted">+ {formatDuration(elapsed / 1000)} en cours</span>}
+              <div className="hero-secs" aria-hidden="true">
+                <span className="ghost">{pad2((sec + 59) % 60)}</span>
+                <span>{ss}</span>
+                <span className="ghost">{pad2((sec + 1) % 60)}</span>
+              </div>
             </div>
-          </section>
 
-          {/* Chronomètre */}
-          <section className={`card timer-card timer-${timer.status}`}>
-            <div className="card-head">
-              <h2>Session</h2>
-              <span className={`dot dot-${timer.status}`}>
-                {timer.status === 'running' ? 'En cours' : timer.status === 'paused' ? 'En pause' : 'Prête'}
-              </span>
+            <div className="hero-foot">
+              <h1 className="hero-title">{CATEGORY_BY_ID[timer.categoryId].label}</h1>
+              <div className="hero-meta">
+                <span className={`dot dot-${timer.status}`}>{statusLabel}</span>
+                {timer.guided && <span>Session guidée · 75 / 15 / 75 / 15</span>}
+                {!timer.guided && targetLeftMs !== null && (
+                  <span>
+                    {timer.status === 'idle' ? (
+                      `Minuteur ${timer.targetMin} min`
+                    ) : targetLeftMs > 0 ? (
+                      <>
+                        Minuteur : reste <span className="mono">{formatHMS(targetLeftMs)}</span>
+                      </>
+                    ) : (
+                      <strong className="target-done">Minuteur écoulé</strong>
+                    )}
+                  </span>
+                )}
+                {!timer.guided && targetLeftMs === null && <span>Chrono libre</span>}
+              </div>
             </div>
-            <div className="mono timer-display">{formatHMS(elapsed)}</div>
-            <div className="timer-meta muted">
-              {CATEGORY_BY_ID[timer.categoryId].label}
-              {timer.guided && ' · Session guidée 3h'}
-              {!timer.guided && targetLeftMs !== null && (
-                <>
-                  {' · '}
-                  {timer.status === 'idle' ? (
-                    `Minuteur ${timer.targetMin} min`
-                  ) : targetLeftMs > 0 ? (
-                    <>
-                      Minuteur : reste <span className="mono">{formatHMS(targetLeftMs)}</span>
-                    </>
-                  ) : (
-                    <strong className="target-done">Minuteur écoulé</strong>
-                  )}
-                </>
-              )}
-            </div>
+
             <div className="timer-actions">
               {timer.status === 'idle' && (
                 <IonButton size="large" onClick={start}>
@@ -205,7 +196,7 @@ const Today: React.FC = () => {
               {timer.status !== 'idle' && (
                 <IonButton size="large" color="success" onClick={openSave} disabled={elapsed / 1000 < MIN_SESSION_SEC}>
                   <IonIcon slot="start" icon={saveOutline} />
-                  Enregistrer la session
+                  Enregistrer
                 </IonButton>
               )}
               {timer.status === 'paused' && (
@@ -218,18 +209,41 @@ const Today: React.FC = () => {
             {timer.status !== 'idle' && elapsed / 1000 < MIN_SESSION_SEC && (
               <p className="muted small center-text">Enregistrement possible après 1 minute.</p>
             )}
-            <div className="mini-toggle">
-              <IonButton size="small" fill="outline" onClick={() => void toggleMini()}>
-                <IonIcon slot="start" icon={mini.isOpen ? closeOutline : browsersOutline} />
-                {mini.isOpen ? 'Fermer le mini-minuteur' : 'Mini-minuteur flottant'}
-              </IonButton>
-              {miniBlocked && (
-                <p className="muted small center-text">
-                  Fenêtre bloquée par le navigateur : autorise les popups pour ce site.
-                </p>
-              )}
-            </div>
           </section>
+
+          {/* Progression du jour : la carte noire « active » */}
+          <section className={`row-card is-active day-card tone-${tone}`}>
+            <div className="row-main">
+              <div className="row-left">
+                <span className="row-eyebrow">
+                  sur 03:00:00 · <StatusBadge status={status} />
+                </span>
+                <span className="row-title">Total du jour</span>
+              </div>
+              <span className="row-value mono">{formatHMS(totalMs).slice(0, 5)}</span>
+            </div>
+            <Bar value={dayRatio} tone="ink" height={3} label="Progression du jour" />
+            <p className="day-card-foot">
+              {remainingMs > 0 ? (
+                <>
+                  Reste <strong className="mono">{formatHMS(remainingMs)}</strong> pour valider la journée
+                </>
+              ) : (
+                <>
+                  Objectif atteint · <strong className="mono">+{formatHMS(-remainingMs)}</strong>
+                </>
+              )}
+            </p>
+          </section>
+          <div className="split">
+            <span>
+              <SourceBadge session={{ source: 'live', adjusted: false }} /> {formatDuration(saved.live)}
+            </span>
+            <span>
+              <SourceBadge session={{ source: 'manual', adjusted: false }} /> {formatDuration(saved.manual)}
+            </span>
+            {timerCountsToday && <span className="muted">+ {formatDuration(elapsed / 1000)} en cours</span>}
+          </div>
 
           {/* Paramètres de la session */}
           <IonList inset className="form-list">
@@ -244,11 +258,6 @@ const Today: React.FC = () => {
                 value={timer.projectId}
                 onChange={(v) => dispatch({ type: 'timer/configure', patch: { projectId: v } })}
               />
-            </IonItem>
-            <IonItem>
-              <IonToggle checked={timer.guided} onIonChange={(e) => toggleGuided(e.detail.checked)}>
-                Session guidée 3h <span className="muted">(75 / 15 / 75 / 15)</span>
-              </IonToggle>
             </IonItem>
             {!timer.guided && (
               <IonItem>
@@ -269,32 +278,47 @@ const Today: React.FC = () => {
               </IonItem>
             )}
           </IonList>
+          <div className="mini-toggle">
+            <IonButton size="small" fill="outline" onClick={() => void toggleMini()}>
+              <IonIcon slot="start" icon={mini.isOpen ? closeOutline : browsersOutline} />
+              {mini.isOpen ? 'Fermer le mini-minuteur' : 'Mini-minuteur flottant'}
+            </IonButton>
+            {miniBlocked && (
+              <p className="muted small center-text">
+                Fenêtre bloquée par le navigateur : autorise les popups pour ce site.
+              </p>
+            )}
+          </div>
 
           {/* Blocs guidés */}
           {timer.guided && (
-            <section className="card guided">
+            <section className="rows guided">
               {GUIDED_BLOCKS.map((b, i) => {
                 const done = i < guided.completed;
                 const active = timer.status !== 'idle' && i === guided.index;
                 return (
                   <div
                     key={b.key}
-                    className={`block block-${b.kind}${done ? ' is-done' : ''}${active ? ' is-active' : ''}`}
+                    className={`row-card block-${b.kind}${done ? ' is-done' : ''}${active ? ' is-active' : ''}`}
                   >
-                    <div className="block-head">
-                      <span className="block-title">
-                        {i + 1}. {b.title}
+                    <div className="row-main">
+                      <div className="row-left">
+                        <span className="row-eyebrow">
+                          {String(i + 1).padStart(2, '0')} · {b.subtitle}
+                        </span>
+                        <span className="row-title">{b.title}</span>
+                      </div>
+                      <span className="row-value mono">
+                        {active ? formatHMS(guided.blockRemainingMs).slice(3) : done ? '✓' : `${b.minutes}′`}
                       </span>
-                      <span className="mono small">
-                        {active ? `-${formatHMS(guided.blockRemainingMs)}` : done ? '✓' : `${b.minutes} min`}
-                      </span>
+                      {b.kind !== 'work' && <span className="row-flag sun" aria-hidden="true" />}
                     </div>
-                    <div className="muted small">{b.subtitle}</div>
                     {active && (
                       <Bar
                         value={guided.blockElapsedMs / guided.blockDurationMs}
-                        tone={b.kind === 'work' ? 'primary' : 'muted'}
-                        height={4}
+                        tone="ink"
+                        height={3}
+                        label={`Avancement ${b.title}`}
                       />
                     )}
                   </div>
@@ -308,11 +332,12 @@ const Today: React.FC = () => {
 
           {/* Sessions du jour */}
           <div className="section-head">
-            <h2>Sessions du jour</h2>
-            <IonButton size="small" fill="outline" onClick={() => setEditor({ mode: 'add', date: today })}>
-              <IonIcon slot="start" icon={addOutline} />
-              Ajout manuel
-            </IonButton>
+            <h2 className="display-title">Sessions du jour</h2>
+            <RoundButton
+              icon={addOutline}
+              label="Ajout manuel"
+              onClick={() => setEditor({ mode: 'add', date: today })}
+            />
           </div>
           <SessionList
             sessions={todaySessions}

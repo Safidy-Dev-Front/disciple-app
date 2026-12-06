@@ -1,14 +1,4 @@
-import {
-  IonAlert,
-  IonButton,
-  IonContent,
-  IonHeader,
-  IonIcon,
-  IonPage,
-  IonTitle,
-  IonToast,
-  IonToolbar,
-} from '@ionic/react';
+import { IonAlert, IonButton, IonContent, IonIcon, IonPage, IonToast } from '@ionic/react';
 import {
   addOutline,
   cloudDownloadOutline,
@@ -22,6 +12,7 @@ import { useMemo, useRef, useState } from 'react';
 
 import { ProjectStatusBadge } from '../components/Badges';
 import Bar from '../components/Bar';
+import { RoundButton, TopBar } from '../components/Chrome';
 import ProjectEditor from '../components/ProjectEditor';
 import QuarterEditor, { type QuarterTarget } from '../components/QuarterEditor';
 import { createDefaultProgram } from '../data/program';
@@ -92,6 +83,14 @@ const Roadmap: React.FC = () => {
   const avgProgress = projects.length ? Math.round(projects.reduce((a, p) => a + p.progress, 0) / projects.length) : 0;
   const doneCount = projects.filter((p) => p.status === 'done').length;
 
+  const timeline = useMemo(() => {
+    if (!programStart || !programEnd) return null;
+    const t0 = parseDayKey(programStart).getTime();
+    const span = parseDayKey(programEnd).getTime() + DAY_MS - t0;
+    const at = (key: string) => (parseDayKey(key).getTime() - t0) / span;
+    return { at, today: at(today) };
+  }, [programStart, programEnd, today]);
+
   let programLine = 'Ajoute une période pour planifier ton programme.';
   if (programStart && programEnd) {
     const daysToStart = Math.round((parseDayKey(programStart).getTime() - parseDayKey(today).getTime()) / DAY_MS);
@@ -137,46 +136,61 @@ const Roadmap: React.FC = () => {
 
   return (
     <IonPage>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>Roadmap & Projets</IonTitle>
-        </IonToolbar>
-      </IonHeader>
       <IonContent>
         <div className="page">
+          <TopBar>
+            <RoundButton icon={addOutline} label="Ajouter un projet" onClick={addProject} />
+          </TopBar>
           <header className="page-head">
-            <p className="eyebrow">Programme Creative Developer</p>
             <div className="title-row">
-              <h1>{title}</h1>
+              <h1 className="display-title xl">{title}</h1>
               <IonButton fill="clear" size="small" aria-label="Renommer le programme" onClick={() => setRenaming(true)}>
                 <IonIcon slot="icon-only" icon={createOutline} />
               </IonButton>
             </div>
             <p className="muted">{programLine}</p>
-            <div className="kpis">
-              <div>
-                <span className="mono big">{formatHoursDecimal(totalSec)}</span>
-                <span className="muted small">temps total</span>
-              </div>
-              <div>
-                <span className="mono big">{avgProgress} %</span>
-                <span className="muted small">portfolio moyen</span>
-              </div>
-              <div>
-                <span className="mono big">
-                  {doneCount}/{projects.length}
-                </span>
-                <span className="muted small">projets terminés</span>
-              </div>
-            </div>
           </header>
 
+          {/* Frise : une graduation par période, aiguille rouge sur aujourd'hui */}
+          {timeline && (
+            <div className="timeline" aria-label="Frise du programme">
+              <div className="timeline-track">
+                {quarters.map((q) => (
+                  <span
+                    key={q.id}
+                    className={`timeline-tick${currentQuarter(quarters, today)?.id === q.id ? ' is-current' : ''}`}
+                    style={{ left: `${timeline.at(q.start) * 100}%` }}
+                  >
+                    {q.label}
+                  </span>
+                ))}
+                {timeline.today >= 0 && timeline.today <= 1 && (
+                  <span className="timeline-needle" style={{ left: `${timeline.today * 100}%` }} />
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="kpis">
+            <div>
+              <span className="mono big">{formatHoursDecimal(totalSec)}</span>
+              <span className="muted small">temps total</span>
+            </div>
+            <div>
+              <span className="mono big">{avgProgress} %</span>
+              <span className="muted small">portfolio moyen</span>
+            </div>
+            <div>
+              <span className="mono big">
+                {doneCount}/{projects.length}
+              </span>
+              <span className="muted small">terminés</span>
+            </div>
+          </div>
+
           <div className="section-head">
-            <h2 className="section-title flush">Périodes</h2>
-            <IonButton size="small" fill="clear" onClick={() => setEditingQuarter('new')}>
-              <IonIcon slot="start" icon={addOutline} />
-              Ajouter
-            </IonButton>
+            <h2 className="display-title">Périodes</h2>
+            <RoundButton icon={addOutline} label="Ajouter une période" onClick={() => setEditingQuarter('new')} />
           </div>
           {quarters.length === 0 && <p className="empty">Aucune période définie.</p>}
           <div className="grid">
@@ -206,13 +220,10 @@ const Roadmap: React.FC = () => {
           </div>
 
           <div className="section-head">
-            <h2 className="section-title flush">
-              {projects.length} projet{projects.length > 1 ? 's' : ''} portfolio
+            <h2 className="display-title">
+              Projets <span className="muted">{projects.length}</span>
             </h2>
-            <IonButton size="small" fill="clear" onClick={addProject}>
-              <IonIcon slot="start" icon={addOutline} />
-              Ajouter
-            </IonButton>
+            <RoundButton icon={addOutline} label="Ajouter un projet" onClick={addProject} />
           </div>
           {projects.length === 0 && <p className="empty">Aucun projet. Ajoute ton premier projet portfolio.</p>}
           <div className="projects">
@@ -235,7 +246,7 @@ const Roadmap: React.FC = () => {
                   </div>
                   <Bar
                     value={p.progress / 100}
-                    tone={p.status === 'done' ? 'success' : 'primary'}
+                    tone={p.status === 'done' ? 'success' : 'ink'}
                     height={6}
                     label={`Avancement ${p.name}`}
                   />
@@ -254,7 +265,7 @@ const Roadmap: React.FC = () => {
             Touche une période ou un projet pour le modifier (nom, dates, stack, statut, ordre) ou le supprimer.
           </p>
 
-          <h2 className="section-title">Données & sauvegarde</h2>
+          <h2 className="display-title section-gap">Données</h2>
           <section className="card utilities">
             <p className="muted small">
               {data.sessions.length} sessions stockées localement sur cet appareil (hors-ligne). Exporte une sauvegarde

@@ -1,13 +1,4 @@
-import {
-  IonApp,
-  IonIcon,
-  IonLabel,
-  IonRouterOutlet,
-  IonTabBar,
-  IonTabButton,
-  IonTabs,
-  setupIonicReact,
-} from '@ionic/react';
+import { IonApp, IonIcon, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs, setupIonicReact } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
 import { mapOutline, statsChartOutline, timerOutline } from 'ionicons/icons';
 import { Navigate, Route } from 'react-router-dom';
@@ -26,8 +17,8 @@ import '@ionic/react/css/structure.css';
 import '@ionic/react/css/typography.css';
 import '@ionic/react/css/padding.css';
 
-/* Thème sombre permanent. */
-import '@ionic/react/css/palettes/dark.always.css';
+/* Police grotesque embarquée (fonctionne hors-ligne). */
+import '@fontsource-variable/space-grotesk';
 
 import './theme/variables.css';
 import './theme/app.css';
@@ -52,18 +43,15 @@ const App: React.FC = () => (
                 <Route path="/" element={<Navigate to="/today" replace />} />
                 <Route path="*" element={<Navigate to="/today" replace />} />
               </IonRouterOutlet>
-              <IonTabBar slot="bottom">
-                <IonTabButton tab="today" href="/today">
+              <IonTabBar slot="bottom" className="pill-tabs">
+                <IonTabButton tab="today" href="/today" aria-label="Aujourd'hui">
                   <IonIcon aria-hidden="true" icon={timerOutline} />
-                  <IonLabel>Aujourd'hui</IonLabel>
                 </IonTabButton>
-                <IonTabButton tab="week" href="/week">
+                <IonTabButton tab="week" href="/week" aria-label="Semaine & Stats">
                   <IonIcon aria-hidden="true" icon={statsChartOutline} />
-                  <IonLabel>Semaine & Stats</IonLabel>
                 </IonTabButton>
-                <IonTabButton tab="roadmap" href="/roadmap">
+                <IonTabButton tab="roadmap" href="/roadmap" aria-label="Roadmap">
                   <IonIcon aria-hidden="true" icon={mapOutline} />
-                  <IonLabel>Roadmap</IonLabel>
                 </IonTabButton>
               </IonTabBar>
             </IonTabs>

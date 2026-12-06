@@ -1,5 +1,7 @@
 const pad = (n: number): string => String(n).padStart(2, '0');
 
+export const pad2 = pad;
+
 /** Clé de jour locale YYYY-MM-DD (pas d'UTC : minuit = minuit chez toi). */
 export function dayKey(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -66,6 +68,16 @@ const shortDayFormatter = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', d
 export function formatDayLong(key: string): string {
   const s = dayFormatter.format(parseDayKey(key));
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+const weekdayFormatter = new Intl.DateTimeFormat('fr-FR', { weekday: 'short' });
+const dayMonthFormatter = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
+
+/** [« Sam. », « 6 déc. »] : date compacte sur deux lignes. */
+export function splitDay(key: string): [string, string] {
+  const d = parseDayKey(key);
+  const w = weekdayFormatter.format(d);
+  return [w.charAt(0).toUpperCase() + w.slice(1), dayMonthFormatter.format(d)];
 }
 
 export function formatDayShort(key: string): string {
