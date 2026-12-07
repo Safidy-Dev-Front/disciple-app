@@ -36,3 +36,8 @@ yarn-error.log*
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Signature Android de production : ne jamais versionner
+*.jks
+*.keystore
+keystore.properties
